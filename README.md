@@ -129,10 +129,18 @@ One table. Inspect it with any SQLite client while the queue is live.
 
 ## Performance
 
-On a laptop SSD a single producer inserts about 5,000 jobs/s and eight
-threads claim and ack about 2,000 jobs/s from one file. That is plenty for
-the intended use. SQLite serialises writers, so throughput does not scale
-with more workers; it stays roughly flat.
+Measured on a laptop NVMe SSD, Python 3.11, WAL mode, `synchronous=NORMAL`:
+
+| operation                          | rate           |
+|------------------------------------|----------------|
+| `put`, single producer             | ~25,000 jobs/s |
+| `claim` + `ack`, one consumer      | ~3,500 jobs/s  |
+| `claim` + `ack`, eight consumers   | ~2,700 jobs/s  |
+
+Claiming is a write transaction, and SQLite serialises writers, so adding
+consumers does not add throughput; it adds a little lock contention. That is
+fine for the intended use, where handlers take far longer than the queue
+bookkeeping does.
 
 ## Development
 
