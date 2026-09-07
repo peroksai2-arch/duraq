@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import argparse
+import dataclasses
 import importlib
 import json
 import logging
@@ -22,6 +23,16 @@ def _duration(text: str) -> float:
     return float(text)
 
 
+def peek(q: Queue, job_id: int) -> int:
+    """Fetch a single job by id and print it as JSON."""
+    job = q.fetch(job_id)
+    if job is None:
+        print(f"job {job_id} not found", file=sys.stderr)
+        return 1
+    print(json.dumps(dataclasses.asdict(job), indent=2))
+    return 0
+
+
 def build_parser() -> argparse.ArgumentParser:
     p = argparse.ArgumentParser(prog="duraq", description="SQLite-backed durable job queue")
     p.add_argument("db", help="path to the queue database")
@@ -33,6 +44,9 @@ def build_parser() -> argparse.ArgumentParser:
     ls.add_argument("--state", choices=STATES)
     ls.add_argument("--kind")
     ls.add_argument("--limit", type=int, default=50)
+
+    pk = sub.add_parser("peek", help="print one job as JSON")
+    pk.add_argument("id", type=int, help="job id")
 
     put = sub.add_parser("put", help="enqueue a job")
     put.add_argument("kind")
@@ -78,6 +92,8 @@ def main(argv: Sequence[str] | None = None) -> int:
                 f"#{job.id:<6} {job.state:<8} {job.kind:<20} p{job.priority} "
                 f"{job.attempts}/{job.max_attempts}{due}{err}"
             )
+    elif args.command == "peek":
+        return peek(q, args.id)
     elif args.command == "put":
         try:
             payload = json.loads(args.payload)
