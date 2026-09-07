@@ -7,7 +7,7 @@ from pathlib import Path
 import pytest
 
 from duraq import Queue
-from duraq.cli import _duration, main
+from duraq.cli import _duration, main, peek
 
 
 def test_duration_parsing() -> None:
@@ -71,3 +71,34 @@ def test_work_command_requires_worker_or_register(
     (tmp_path / "empty_mod.py").write_text("x = 1\n", encoding="utf-8")
     monkeypatch.syspath_prepend(str(tmp_path))
     assert main([str(tmp_path / "q.db"), "work", "-m", "empty_mod"]) == 2
+
+
+def test_peek(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
+    db = str(tmp_path / "q.db")
+    q = Queue(db)
+    job_id = q.put("send_email", {"to": "alice@example.com", "body": "hello"}, priority=5)
+
+    assert main([db, "peek", str(job_id)]) == 0
+    data = json.loads(capsys.readouterr().out)
+    assert data["id"] == job_id
+    assert data["kind"] == "send_email"
+    assert data["payload"] == {"to": "alice@example.com", "body": "hello"}
+    assert data["state"] == "ready"
+    assert data["priority"] == 5
+    assert data["attempts"] == 0
+    assert data["last_error"] is None
+
+    # After a failure, last_error and attempts are shown
+    job = q.claim()
+    assert job is not None
+    q.nack(job, error="smtp connection failed")
+    assert peek(q, job_id) == 0
+    data = json.loads(capsys.readouterr().out)
+    assert data["last_error"] == "smtp connection failed"
+    assert data["attempts"] == 1
+
+    # Non-existent job returns 1 and logs to stderr
+    assert main([db, "peek", "9999"]) == 1
+    err = capsys.readouterr().err
+    assert "job 9999 not found" in err
+

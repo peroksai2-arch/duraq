@@ -104,6 +104,7 @@ worker = Worker(q, concurrency=4, poll=0.5, lease=60, heartbeat=15)
 ```bash
 duraq jobs.db stats                          # counts per state and kind, JSON
 duraq jobs.db list --state dead              # who failed and why
+duraq jobs.db peek 42                        # inspect one job as JSON
 duraq jobs.db put send_email '{"to":"x"}' --delay 10m --priority 5
 duraq jobs.db retry-dead --kind send_email   # give them another go
 duraq jobs.db purge --older-than 7d          # delete finished jobs
